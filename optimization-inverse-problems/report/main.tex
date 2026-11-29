@@ -329,9 +329,10 @@ methods are $1.01\times10^{-14}$ ($m>n$) and $5.46\times10^{-15}$ ($m<n$).}
 Both methods return the same vector up to roundoff ($1.01\times10^{-14}$), because they solve the
 same normal equations. The residual $0.4148$ is of the expected size for Gaussian noise after
 projecting onto an $(m-n)$-dimensional subspace, $\sigma\sqrt{m-n}=0.05\sqrt{60}\approx0.387$.
-The coefficient error is of order $\sigma/\sqrt{m}\approx5.6\times10^{-3}$, in agreement with the
-observed $4.47\times10^{-3}$: the estimate is close to $x_{\text{true}}$, but the residual cannot
-be reduced to zero because of the noise. Figure~\ref{fig:bars} compares the metrics and
+The coefficient error is of order $\sigma/\sqrt{m-n}\approx0.05/\sqrt{60}\approx6.5\times10^{-3}$,
+of the same order of magnitude as and consistent with the observed $4.47\times10^{-3}$: the
+estimate is close to $x_{\text{true}}$, but the residual cannot be reduced to zero because of the
+noise. Figure~\ref{fig:bars} compares the metrics and
 Figure~\ref{fig:scatter} the recovered coefficients.
 
 \begin{figure}[htbp]
@@ -349,7 +350,7 @@ $20$ measurements for $80$ unknowns, the solution is not unique, and \texttt{pin
 return the minimum-norm solution. For a random Gaussian matrix, that solution is the projection of
 $x_{\text{true}}$ onto a random $20$-dimensional row space, whose expected relative error is
 \[
-\sqrt{1-\frac{n}{m}}=\sqrt{1-\frac{20}{80}}=\sqrt{0.75}\approx0.866,
+\sqrt{1-\frac{m}{n}}=\sqrt{1-\frac{20}{80}}=\sqrt{0.75}\approx0.866,
 \]
 consistent with the observed $0.893$.
 
@@ -743,12 +744,12 @@ The objective is differentiable and strongly convex, so stationarity gives the l
 Because $G^\T G\succeq0$ and $A$ is invertible, the matrix is positive definite and the solution
 exists and is unique. With the SVD $A=U\Sigma V^\T$ and $G=I$, it has the closed form
 \begin{equation}
-\hat{x}_\lambda=\sum_{i=1}^{N}\frac{s_i^2}{s_i^2+\lambda}\,
-\frac{u_i^\T y_\eta}{s_i}\,v_i .
+\hat{x}_\lambda=\sum_{i=1}^{N}\frac{\sigma_i^2}{\sigma_i^2+\lambda}\,
+\frac{u_i^\T y_\eta}{\sigma_i}\,v_i .
 \label{eq:tikfilter}
 \end{equation}
-The filter factor $s_i^2/(s_i^2+\lambda)$ is close to one for $s_i\gg\sqrt{\lambda}$ and close to
-zero for $s_i\ll\sqrt{\lambda}$. Thus, instead of dividing by a tiny singular value and
+The filter factor $\sigma_i^2/(\sigma_i^2+\lambda)$ is close to one for $\sigma_i\gg\sqrt{\lambda}$ and close to
+zero for $\sigma_i\ll\sqrt{\lambda}$. Thus, instead of dividing by a tiny singular value and
 amplifying the noise as the pseudoinverse does, Tikhonov \emph{damps} those directions. As
 $\lambda\to0$ the pseudoinverse is recovered, and as $\lambda\to\infty$ the estimate tends to
 zero. The price of the quadratic penalty is precisely the smoothing of the jumps discussed
@@ -783,8 +784,8 @@ x^{k+1}&=x^k-\tau\left(A^\T p^{k+1}+G^\T q^{k+1}\right),\\
 \end{equation}
 The projection onto the ball of radius $\lambda$ is applied pixel by pixel,
 $q\leftarrow q/\max(1,\|q\|_2/\lambda)$. The iteration converges whenever
-$\tau\sigma\|[A;G]\|_2^2<1$. Since $\|A\|_2^2=s_{\max}^2\approx0.9912$ and
-$\|G\|_2^2\le8$, the choice $\tau=\sigma=0.99/\sqrt{s_{\max}^2+8}\approx0.33$ satisfies the
+$\tau\sigma\|[A;G]\|_2^2<1$. Since $\|A\|_2^2=\sigma_{\max}^2\approx0.9912$ and
+$\|G\|_2^2\le8$, the choice $\tau=\sigma=0.99/\sqrt{\sigma_{\max}^2+8}\approx0.33$ satisfies the
 condition with a small safety margin.
 
 \subsection{Choice of the regularization weight}
