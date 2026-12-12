@@ -1,0 +1,418 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[colorlinks=true,linkcolor=uisblue,citecolor=uisblue,urlcolor=uisblue]{hyperref}
+
+\definecolor{uisblue}{RGB}{22,65,110}
+\graphicspath{{figures/}}
+
+% Customizable author metadata
+\newcommand{\studentname}{Jorge Alejandro Gonz\'alez Chaparro}
+\newcommand{\qhead}[1]{\par\medskip\noindent\textbf{#1}\par\nopagebreak\vspace{0.15em}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{Laboratory Workshop: Deep Learning and Inverse Problems}}
+\fancyhead[R]{\small\textit{HDSP -- UIS}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+\thispagestyle{plain}
+
+% ==============================================================================
+% TITLE HEADER
+% ==============================================================================
+\begin{center}
+    {\LARGE\bfseries Laboratory Workshop:\\[0.25em]
+    Deep Learning and Inverse Problems\par}
+    \vspace{0.45em}
+    {\normalsize Written Report: Experiments, Metrics, and Analysis\par}
+
+    \vspace{1.4em}
+    {\normalsize
+    \studentname\\
+    HDSP Research Group\\
+    School of Systems and Computer Engineering\\
+    Universidad Industrial de Santander\par}
+
+    \vspace{1.1em}
+    {\normalsize Trial Period --- 2026\par}
+\end{center}
+
+\vspace{0.3em}
+\noindent\rule{\linewidth}{0.4pt}
+\vspace{0.25em}
+{\small\noindent
+This document is the written report for the \textit{Deep Learning and Inverse Problems} laboratory workshop. All numerical values, figures, and conclusions were produced by \texttt{Implementation\_exercises\_DL.ipynb}; the figures are reproduced directly from its outputs. Section~1 introduces the workshop pipeline, Section~2 covers linear layers and perceptrons (Part~A), Section~3 presents MLP classification and overfitting versus regularization (Part~B), Section~4 reports CNN classification, feature maps, and image deblurring (Part~C), Section~5 answers all conceptual and analysis questions, and Section~6 summarizes the conclusions.\par}
+\vspace{0.25em}
+\noindent\rule{\linewidth}{0.4pt}
+\vspace{0.8em}
+
+% ==============================================================================
+% 1. INTRODUCTION
+% ==============================================================================
+\section{Introduction}
+
+This laboratory investigates the progression from linear models and perceptrons to multilayer perceptrons (MLPs) and convolutional neural networks (CNNs) in PyTorch, culminating in a learned solution to an imaging inverse problem.
+
+In computational imaging, an observation $y$ is modeled through a forward operator $H$ and additive noise $n$ acting on an unknown clean image $x$:
+\begin{equation}
+    y = Hx + n.
+    \label{eq:forward}
+\end{equation}
+Solving the inverse problem means estimating $x$ from $y$. Because $H$ often attenuates or discards information (e.g., blur, masking, or downsampling), naive inversion is ill-posed. Deep learning addresses this by training a parameterized neural network $f_\theta$ on paired examples $\{(y_i, x_i)\}_{i=1}^{N}$ to learn a direct reconstruction mapping $\hat{x} = f_\theta(y)$ that implicitly encodes an image prior from data.
+
+Across the workshop, three sets of experiments were executed on GPU following the pipeline $\text{images} \to \text{forward model} \to \text{training} \to \text{metrics}$:
+\begin{itemize}[nosep]
+    \item \textbf{Part A (Linear Layers):} Explicit forward computation of a linear layer, comparison of ReLU and Sigmoid activations, and gradient-descent regression for Celsius-to-Fahrenheit conversion.
+    \item \textbf{Part B (MLPs):} Multi-class classification on flattened FashionMNIST images and a controlled small-data overfitting study comparing an unregularized MLP against Dropout regularization.
+    \item \textbf{Part C (CNNs):} Comparison of CNN and MLP classification on MNIST, inspection of first-layer convolutional feature maps, and image deblurring using an encoder--decoder CNN evaluated with PSNR and SSIM.
+\end{itemize}
+
+% ==============================================================================
+% 2. PART A - LINEAR LAYERS
+% ==============================================================================
+\section{Part A -- Linear Layers}
+
+\subsection{A1: Forward Pass and Tensor Shape Verification}
+
+A single linear layer maps an input batch $X \in \mathbb{R}^{B \times d}$ to predictions $\hat{y} \in \mathbb{R}^{B}$ via
+\begin{equation}
+    \hat{y}_i = \sum_{j=1}^{d} X_{ij} w_j + b, \qquad \text{or in matrix form} \qquad \hat{y} = Xw + b,
+    \label{eq:linear}
+\end{equation}
+where $w \in \mathbb{R}^{d}$ is the weight vector and $b \in \mathbb{R}$ (or $\mathbb{R}^{1}$) is the bias. With random Gaussian initialization (\texttt{torch.manual\_seed(0)}), $B = 8$, and $d = 5$, \texttt{linear\_forward} was implemented explicitly via elementwise multiplication and summation across dimension 1 (\texttt{torch.sum(X * w, dim=1) + b}) and validated against PyTorch's matrix-vector expression \texttt{X @ w + b}.
+
+\begin{table}[H]
+    \centering
+    \caption{Tensor shapes and numerical verification for Part A1.}
+    \label{tab:a1}
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Quantity} & \textbf{Tensor Shape} & \textbf{Verification Result} \\
+        \midrule
+        Input batch $X$         & $(8, 5)$ & -- \\
+        Weight vector $w$       & $(5,)$   & -- \\
+        Bias $b$                & $(1,)$   & -- \\
+        Output $\hat{y}$        & $(8,)$   & Matches \texttt{X @ w + b} (\texttt{allclose = True}) \\
+        Max absolute difference & Scalar   & $1.19 \times 10^{-7}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The discrepancy of $1.19 \times 10^{-7}$ lies within single-precision (\texttt{float32}) machine rounding, confirming exact equivalence between the explicit weighted sum and \texttt{X @ w + b}.
+
+\subsection{A2: Perceptron Nonlinearities}
+
+Applying an activation function $\phi(\cdot)$ to the pre-activation $z = Xw + b$ yields a perceptron $\hat{y} = \phi(z)$. Two activations were evaluated using the same weights $(w, b)$ from A1:
+\begin{equation}
+    \text{ReLU}(t) = \max(0, t), \qquad \sigma(t) = \frac{1}{1 + e^{-t}}.
+    \label{eq:activations}
+\end{equation}
+In addition to the $B = 8$ batch from A1, a larger batch ($B = 1000$, $d = 5$) was passed through the same $(w, b)$ to inspect the empirical output distributions (Table~\ref{tab:a2} and Figure~\ref{fig:a2}).
+
+\begin{table}[H]
+    \centering
+    \caption{Min/max output summary for linear pre-activation, ReLU, and Sigmoid in Part A2.}
+    \label{tab:a2}
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Activation} & \textbf{Min ($B=8$)} & \textbf{Max ($B=8$)} & \textbf{Min ($B=1000$)} & \textbf{Max ($B=1000$)} \\
+        \midrule
+        Linear ($z = Xw + b$) & --     & --     & $-4.9020$ & $7.1405$ \\
+        ReLU                  & $0.0000$ & $3.1588$ & $0.0000$  & $7.1405$ \\
+        Sigmoid               & $0.2623$ & $0.9593$ & $0.0074$  & $0.9992$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{A2_activations_histogram.png}
+    \caption{Distributions of pre-activation $z = Xw + b$ (left), ReLU outputs (center), and Sigmoid outputs (right) for $B = 1000$ samples with the same $(w, b)$.}
+    \label{fig:a2}
+\end{figure}
+
+\textbf{Comparison:} ReLU clips all negative pre-activations to zero while keeping positive values unbounded on $[0, \infty)$---producing a prominent zero-spike of roughly 400 samples in Figure~\ref{fig:a2} that introduces sparsity---whereas Sigmoid smoothly squashes all pre-activations into the bounded interval $(0, 1)$, saturating toward the endpoints for large magnitudes.
+
+\subsection{A3: Gradient Descent on Linear Regression (Celsius $\to$ Fahrenheit)}
+
+Synthetic data ($B = 64$) were generated with $x_c \sim \mathcal{U}(-10, 30)$ and $y_f = w_{\text{true}} x_c + b_{\text{true}} + \varepsilon$, where $w_{\text{true}} = 9/5 = 1.8$, $b_{\text{true}} = 32.0$, and $\varepsilon \sim \mathcal{N}(0, 0.5^2)$. Parameters $(w, b)$ were trained by minimizing mean squared error (MSE) via gradient descent:
+\begin{equation}
+    \mathcal{L}(w, b) = \frac{1}{B}\sum_{i=1}^{B} \bigl(w x_{c,i} + b - y_{f,i}\bigr)^2, \qquad
+    \theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}, \quad \eta = 10^{-3}.
+    \label{eq:gd}
+\end{equation}
+
+Because $x_c \in [-10, 30]$ is unnormalized, the MSE Hessian has strongly separated eigenvalues ($\lambda_{\max} \approx 468$ along the slope direction vs.\ $\lambda_{\min} \approx 1.1$ along the bias direction). Consequently, after the starter limit of 50 iterations at $\eta = 10^{-3}$, the slope overshoots to $w = 3.0994$ to compensate for an unconverged bias ($b = 1.7610$, $\text{MSE} = 569.8336$). Extending training to 8,000 iterations at the same stable learning rate $\eta = 10^{-3}$ allows both parameters to converge closely to the ground truth (Table~\ref{tab:a3} and Figure~\ref{fig:a3}).
+
+\begin{table}[H]
+    \centering
+    \caption{Learned parameters $(w, b)$ versus true values $(w_{\text{true}}, b_{\text{true}})$ in Part A3 ($\eta = 10^{-3}$).}
+    \label{tab:a3}
+    \begin{tabular}{lccccc}
+        \toprule
+        \textbf{Stage} & $w$ & $b$ & $|\Delta w|$ & $|\Delta b|$ & \textbf{MSE Loss} \\
+        \midrule
+        Ground truth $(w_{\text{true}}, b_{\text{true}})$ & $1.8000$ & $32.0000$ & --       & --       & -- \\
+        Iteration 0 (initial)                             & $1.0406$ & $-0.2315$ & $0.7594$ & $32.2315$& $3382.4558$ \\
+        Iteration 50 (starter limit)                      & $3.0994$ & $1.7610$  & $1.2994$ & $30.2390$& $569.8336$ \\
+        Iteration 8000 (converged)                        & $1.8001$ & $32.0047$ & $0.0001$ & $0.0047$ & $0.2673$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{A3_loss_and_fit.png}
+    \caption{Part A3 training dynamics: (left) MSE loss versus iteration on a logarithmic scale showing fast initial descent followed by exponential bias convergence; (right) noisy data, true line, iteration-50 fit, and converged iteration-8000 fit.}
+    \label{fig:a3}
+\end{figure}
+
+At convergence, the final MSE ($0.2673$) matches the theoretical irreducible noise variance ($\sigma^2 = 0.5^2 = 0.25$), and the fitted line visually coincides with the ground-truth relationship $y = 1.8x + 32$.
+
+% ==============================================================================
+% 3. PART B - MULTILAYER PERCEPTRONS
+% ==============================================================================
+\section{Part B -- Multilayer Perceptrons (MLPs)}
+
+\subsection{B1: FashionMNIST Classification on Vectorized Images}
+
+Each $28 \times 28$ grayscale FashionMNIST image was flattened into a 784-dimensional vector and classified by a two-hidden-layer ReLU MLP:
+\begin{equation}
+    h^{(1)} = \text{ReLU}(W_1 x + b_1), \quad
+    h^{(2)} = \text{ReLU}(W_2 h^{(1)} + b_2), \quad
+    \hat{z} = W_3 h^{(2)} + b_3,
+    \label{eq:mlp}
+\end{equation}
+with layer dimensions $784 \to 256 \to 128 \to 10$ ($235{,}146$ trainable parameters). The network was trained for 5 epochs with Adam ($\eta = 10^{-3}$, batch size $128$) minimizing cross-entropy loss $\mathcal{L}_{\text{CE}} = -\frac{1}{B}\sum_{i=1}^{B} \log \frac{\exp(\hat{z}_{i, y_i})}{\sum_{c=1}^{10} \exp(\hat{z}_{i, c})}$. Training loss decreased monotonically from $0.5747$ (epoch 1) to $0.3030$ (epoch 5), achieving an overall \textbf{test accuracy of 87.30\%} across the 10,000 test images (Table~\ref{tab:b1} and Figure~\ref{fig:b1}).
+
+\begin{table}[H]
+    \centering
+    \caption{Per-class test accuracy of the FashionMNIST MLP (overall test accuracy: $87.30\%$).}
+    \label{tab:b1}
+    \begin{tabular}{lc|lc}
+        \toprule
+        \textbf{Class} & \textbf{Accuracy (\%)} & \textbf{Class} & \textbf{Accuracy (\%)} \\
+        \midrule
+        0: T-shirt/top & $87.90$ & 5: Sandal     & $96.50$ \\
+        1: Trouser     & $97.00$ & 6: Shirt      & $57.30$ \\
+        2: Pullover    & $74.50$ & 7: Sneaker    & $96.40$ \\
+        3: Dress       & $86.30$ & 8: Bag        & $98.00$ \\
+        4: Coat        & $88.40$ & 9: Ankle boot & $90.70$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.76\textwidth]{B1_mlp_confusion_matrix.png}
+    \caption{10-class confusion matrix for the FashionMNIST MLP on the test set (1,000 samples per class; overall test accuracy $= 87.30\%$).}
+    \label{fig:b1}
+\end{figure}
+
+Figure~\ref{fig:b1} shows that items with distinctive global silhouettes---\texttt{Bag} ($98.00\%$), \texttt{Trouser} ($97.00\%$), \texttt{Sandal} ($96.50\%$), and \texttt{Sneaker} ($96.40\%$)---are classified accurately. In contrast, upper-body garments exhibit strong confusion: \texttt{Shirt} reaches only $57.30\%$, with $170$ samples predicted as \texttt{T-shirt/top}, $122$ as \texttt{Coat}, and $81$ as \texttt{Pullover}; similarly, $171$ \texttt{Pullover} images are misclassified as \texttt{Coat}, and $67$ \texttt{Ankle boot} images as \texttt{Sneaker}. Vectorizing the image discards local 2D texture and collar/sleeve geometry that separate these classes.
+
+\subsection{B2: Small-Data Overfitting and Regularization}
+
+To isolate overfitting, the training set was restricted to $N = 1{,}000$ randomly chosen FashionMNIST images (\texttt{batch\_size = 128}, 8 batches per epoch), evaluated against the full 10,000-image test set over 40 epochs using a wider MLP ($784 \to 512 \to 256 \to 10$, Adam $\eta = 10^{-3}$). Two identical-seed runs were compared: (i) \textbf{no regularization} and (ii) \textbf{Dropout regularization} ($p = 0.5$ after each hidden ReLU).
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5.5pt}
+    \caption{Small-data ($N = 1{,}000$, 40 epochs) training and validation performance with and without Dropout.}
+    \label{tab:b2}
+    \begin{tabular}{lccccc}
+        \toprule
+        \textbf{Configuration} & \textbf{Train Loss} & \textbf{Best Val Loss} & \textbf{Final Val Loss} & \textbf{Train Acc.} & \textbf{Val Acc.} \\
+        \midrule
+        (i) No regularization & $0.0711$ & $0.5734$ (ep.\ 14) & $0.8482$ & $97.40\%$ & $79.47\%$ \\
+        (ii) Dropout ($p=0.5$) & $0.2534$ & $0.5572$ (ep.\ 24) & $0.6251$ & $91.70\%$ & $81.03\%$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{B2_overfitting_vs_regularization.png}
+    \caption{Training versus validation cross-entropy loss on $N = 1{,}000$ FashionMNIST samples over 40 epochs: (left) unregularized MLP showing pronounced overfitting after epoch 14; (right) Dropout ($p = 0.5$) stabilizing validation loss and improving validation accuracy.}
+    \label{fig:b2}
+\end{figure}
+
+\textbf{Discussion:} Without regularization, the high-capacity MLP memorizes the 1,000 training images (training loss drops to $0.0711$ and training accuracy reaches $97.40\%$), while validation loss rebounds from its minimum of $0.5734$ at epoch 14 to $0.8482$ at epoch 40, leaving a $17.93\%$ train--validation accuracy gap. Introducing Dropout ($p = 0.5$) randomly zeroes half of the hidden activations during each update, preventing neuron co-adaptation. As a result, training loss decreases more conservatively ($0.2534$), the minimum validation loss improves to $0.5572$ (epoch 24), final validation loss remains much lower ($0.6251$ vs.\ $0.8482$), the generalization gap shrinks to $10.67\%$, and test accuracy increases by $+1.56$ percentage points to $81.03\%$.
+
+% ==============================================================================
+% 4. PART C - CONVOLUTIONAL NEURAL NETWORKS
+% ==============================================================================
+\section{Part C -- Convolutional Neural Networks (CNNs)}
+
+Unlike MLPs, CNNs preserve the 2D spatial layout of images by sliding small learned kernels $k$ over the pixel grid via discrete 2D convolution:
+\begin{equation}
+    (x * k)(i, j) = \sum_{m, n} x(i - m, j - n)\,k(m, n).
+    \label{eq:conv}
+\end{equation}
+
+\subsection{CNN vs.\ MLP on Image Classification}
+
+To ensure a fair comparison on the same dataset (MNIST, 60,000 training and 10,000 test images), both the two-hidden-layer MLP ($784 \to 256 \to 128 \to 10$) and \texttt{CNNModel} (\texttt{Conv(1,16,3)} $\to$ \texttt{ReLU} $\to$ \texttt{MaxPool(2)} $\to$ \texttt{Conv(16,32,3)} $\to$ \texttt{ReLU} $\to$ \texttt{MaxPool(2)} $\to$ \texttt{Linear(1568,128)} $\to$ \texttt{ReLU} $\to$ \texttt{Linear(128,10)}) were trained for 5 epochs with Adam ($\eta = 10^{-3}$, batch size $128$).
+
+\begin{table}[H]
+    \centering
+    \caption{CNN versus MLP classification performance on MNIST (5 epochs, Adam, $\eta = 10^{-3}$).}
+    \label{tab:c1}
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Model} & \textbf{Trainable Params} & \textbf{Final Train Loss} & \textbf{Test Accuracy} & \textbf{Test Error} \\
+        \midrule
+        MLP & $235{,}146$ & $0.0520$ & $97.77\%$ & $2.23\%$ \\
+        CNN & $206{,}922$ & $0.0303$ & $98.82\%$ & $1.18\%$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.48\textwidth]{C1_cnn_vs_mlp.png}
+    \caption{Comparison of MLP and CNN test accuracy on MNIST under identical training hyperparameters.}
+    \label{fig:c1}
+\end{figure}
+
+\textbf{Explanation:} The CNN achieves $98.82\%$ test accuracy compared to $97.77\%$ for the MLP, nearly halving the test error rate (from $2.23\%$ to $1.18\%$) while using $12.0\%$ fewer trainable parameters ($206{,}922$ vs.\ $235{,}146$). Because the MLP flattens pixels into a 1D vector, it treats neighboring and distant pixels identically and must relearn stroke patterns at every coordinate. In contrast, the CNN exploits spatial locality and parameter sharing across the 2D grid, producing translation-equivariant stroke and edge detectors that generalize more accurately to handwriting variations.
+
+\subsection{First-Layer Feature Maps}
+
+Passing the first MNIST test sample (digit \texttt{7}, shape $1 \times 28 \times 28$) through the first convolutional layer and ReLU produces a $16 \times 28 \times 28$ activation tensor. Figure~\ref{fig:c2} displays the input digit alongside its first eight feature maps.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.55\textwidth]{C2_feature_maps.png}
+    \caption{Input MNIST digit (label \texttt{7}) and the first eight feature maps from the first convolutional layer (\texttt{Conv2d} + \texttt{ReLU}, $28 \times 28$ resolution).}
+    \label{fig:c2}
+\end{figure}
+
+\textbf{Observations:} Each learned $3 \times 3$ kernel responds selectively to distinct local structures while retaining the spatial layout of the digit. Feature Map~1 strongly highlights the top horizontal bar of the \texttt{7}; Feature Maps~3, 4, 5, and~7 activate primarily along the slanted vertical stroke and its boundaries at slightly shifted offsets; Feature Map~6 emphasizes the upper-left corner and top edge; Feature Map~2 preserves the overall foreground silhouette over a nonzero bias level; and Feature Map~0 is entirely suppressed to zero by ReLU because its filter does not match the features present in this digit.
+
+\subsection{Image Deblurring and Reconstruction}
+
+Image deblurring was formulated as an inverse problem with forward model $y = x * k$, where $k$ is a normalized $9 \times 9$ isotropic Gaussian blur kernel ($\sigma = 2.0$) applied to clean MNIST digits $x \in [0, 1]^{1 \times 28 \times 28}$. A compact encoder--decoder CNN autoencoder (\texttt{DeblurCNN}) with channel progression $16 \to 32 \to 64 \to 32 \to 16$, $2 \times 2$ max-pooling, transposed convolutions, encoder--decoder skip concatenations, and a residual output $\hat{x} = y + \Delta_\theta(y)$ was trained for 5 epochs on MNIST using MSE loss and Adam ($\eta = 10^{-3}$). Training MSE dropped from $0.008305$ (epoch 1) to $0.001933$ (epoch 5).
+
+Reconstruction quality was quantified on 10 test batches ($2{,}560$ images) using Peak Signal-to-Noise Ratio (PSNR) and Structural Similarity Index Measure (SSIM) with $L = 1.0$, $C_1 = (0.01 L)^2$, $C_2 = (0.03 L)^2$, and a $7 \times 7$ Gaussian window ($\sigma = 1.5$):
+\begin{equation}
+    \text{PSNR}(\hat{x}, x) = 10 \log_{10}\!\left(\frac{L^2}{\text{MSE}(\hat{x}, x)}\right), \qquad
+    \text{SSIM}(\hat{x}, x) = \frac{(2\mu_{\hat{x}}\mu_x + C_1)(2\sigma_{\hat{x}x} + C_2)}{(\mu_{\hat{x}}^2 + \mu_x^2 + C_1)(\sigma_{\hat{x}}^2 + \sigma_x^2 + C_2)}.
+    \label{eq:metrics}
+\end{equation}
+
+\begin{table}[H]
+    \centering
+    \caption{Quantitative deblurring evaluation averaged over 10 MNIST test batches ($2{,}560$ images).}
+    \label{tab:c3}
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Comparison} & \textbf{Average PSNR (dB)} & \textbf{Average SSIM} \\
+        \midrule
+        Blurred measurement $y$ vs.\ Ground truth $x$ & $14.67$ & $0.5338$ \\
+        CNN reconstruction $\hat{x}$ vs.\ Ground truth $x$ & $28.08$ & $0.9808$ \\
+        \midrule
+        \textbf{Improvement (Gain)} & $\mathbf{+13.40}$ & $\mathbf{+0.4469}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.68\textwidth]{C3_deblurring_results.png}
+    \caption{Qualitative deblurring results on four MNIST test digits following the three-column format of Figure~8 in the workshop handout: blurred measurement $y$ (left), CNN reconstruction $\hat{x}$ with per-image PSNR and SSIM (center), and ground truth $x$ (right).}
+    \label{fig:c3}
+\end{figure}
+
+\textbf{Assessment:} The CNN substantially improved both pixel-level and structural image quality, raising average PSNR from $14.67\text{ dB}$ to $28.08\text{ dB}$ ($+13.40\text{ dB}$) and average SSIM from $0.5338$ to $0.9808$ ($+0.4469$). Visually (Figure~\ref{fig:c3}), heavily smeared inputs---such as digits \texttt{7} ($15.02 \to 30.19\text{ dB}$, SSIM $0.546 \to 0.987$), \texttt{2} ($13.61 \to 28.84\text{ dB}$, SSIM $0.478 \to 0.983$), \texttt{1} ($17.31 \to 35.05\text{ dB}$, SSIM $0.659 \to 0.995$), and \texttt{0} ($14.06 \to 27.48\text{ dB}$, SSIM $0.532 \to 0.982$)---are restored into sharp, high-contrast strokes closely matching the ground truth.
+
+% ==============================================================================
+% 5. ANALYSIS QUESTIONS
+% ==============================================================================
+\section{Analysis Questions}
+
+\subsection{Conceptual Questions from the Workshop Handout}
+
+\qhead{1. How is backpropagation used to compute $\nabla_\theta \mathcal{L}$ in an MLP?}
+
+During the forward pass, the MLP computes and stores pre-activations $z^{(\ell)} = W_\ell h^{(\ell-1)} + b_\ell$ and activations $h^{(\ell)} = \phi(z^{(\ell)})$ for every layer $\ell = 1, \dots, L$, concluding with the scalar loss $\mathcal{L}(\hat{y}, y)$. Backpropagation then propagates derivatives backward from layer $L$ to layer $1$ using the multivariable chain rule. Starting from $\delta^{(L)} = \frac{\partial \mathcal{L}}{\partial z^{(L)}}$, each preceding layer computes its error signal recursively as
+\begin{equation}
+    \delta^{(\ell)} = \frac{\partial \mathcal{L}}{\partial z^{(\ell)}} = \bigl(W_{\ell+1}^\top \delta^{(\ell+1)}\bigr) \odot \phi'\!\bigl(z^{(\ell)}\bigr),
+\end{equation}
+where $\odot$ denotes elementwise multiplication. The parameter gradients immediately follow as $\nabla_{W_\ell}\mathcal{L} = \delta^{(\ell)} (h^{(\ell-1)})^\top$ and $\nabla_{b_\ell}\mathcal{L} = \delta^{(\ell)}$, which are used by gradient descent to update $\theta$.
+
+\qhead{2. What strategies can be used to prevent overfitting? Briefly explain how they work.}
+
+\begin{itemize}[nosep]
+    \item \textbf{Dropout:} Randomly zeroes a fraction $p$ of hidden unit activations during each training step, preventing co-adaptation of neurons and acting like an ensemble of subnetworks (validated in Part~B2).
+    \item \textbf{Weight decay ($L_2$ regularization):} Adds $\lambda \|\theta\|_2^2$ to the objective, penalizing large weights and encouraging smoother, simpler functions.
+    \item \textbf{Early stopping:} Monitors validation loss during training and halts optimization near its minimum (e.g., epoch 14 in Part~B2) before memorization degrades generalization.
+    \item \textbf{Data augmentation and more data:} Expands effective sample diversity (e.g., shifts, flips, rotations) so the model learns invariant features rather than memorizing individual examples.
+    \item \textbf{Model capacity control:} Reduces depth/width or adopts inductive biases such as convolutional parameter sharing (Part~C1).
+\end{itemize}
+
+\qhead{3. Why are many inverse problems ill-posed? Why can multiple different $x$ produce the same observation $y$ under $y = Hx$?}
+
+By Hadamard's definition, a problem is ill-posed if a solution fails to exist, is not unique, or is unstable with respect to small perturbations in the measurements. In a linear forward model $y = Hx$, operators such as masking (inpainting), downsampling (super-resolution), or low-pass filtering (blurring) are rank-deficient or severely attenuate high frequencies. Whenever $H$ has a nontrivial null space $\mathcal{N}(H) = \{v \neq 0 : Hv = 0\}$, adding any $v \in \mathcal{N}(H)$ to $x$ produces the exact same measurement:
+\begin{equation}
+    H(x + v) = Hx + Hv = Hx = y.
+\end{equation}
+Thus, infinitely many distinct images $x$ can explain the same observation $y$, breaking uniqueness. Furthermore, inverting very small singular values of $H$ amplifies measurement noise $n$ in $y = Hx + n$, breaking stability.
+
+\subsection{Short-Answer Analysis Questions (Section 5 of the Handout)}
+
+\qhead{1. Besides standard gradient descent, what other optimization algorithms are commonly used for training neural networks? Briefly describe how they differ conceptually.}
+
+\begin{itemize}[nosep]
+    \item \textbf{Mini-batch Stochastic Gradient Descent (SGD):} Evaluates gradients on small random batches rather than the entire dataset, lowering per-step cost and introducing beneficial gradient noise.
+    \item \textbf{SGD with Momentum:} Maintains an exponentially weighted moving average of past gradients (velocity), accelerating progress along consistent low-curvature directions while damping oscillations in ill-conditioned valleys (like Part~A3).
+    \item \textbf{RMSProp / AdaGrad:} Scales each parameter's learning rate inversely by a running average of its squared gradients, automatically adapting step sizes across parameters with different gradient magnitudes.
+    \item \textbf{Adam / AdamW:} Combines first-moment estimates (momentum) with second-moment estimates (adaptive per-parameter scaling) and bias correction (used in Parts~B and~C); AdamW additionally decouples weight decay from the adaptive gradient step.
+\end{itemize}
+
+\qhead{2. Why can a model achieve low training loss but poor validation performance?}
+
+This behavior indicates \textbf{overfitting}: when a network has excessive capacity relative to the size or diversity of the training set, optimization reduces training loss by memorizing sample-specific noise and idiosyncratic details instead of learning generalizable patterns. In Part~B2 ($N = 1{,}000$), the unregularized MLP drove training loss down to $0.0711$ ($97.40\%$ train accuracy) while validation loss climbed to $0.8482$ ($79.47\%$ validation accuracy).
+
+\qhead{3. What changes when you replace an MLP with a CNN?}
+
+Replacing an MLP with a CNN preserves the 2D spatial structure of images ($C \times H \times W$) instead of flattening pixels into 1D vectors. Dense layer-to-layer connections are replaced by local convolutional kernels shared across all spatial locations, reducing parameter counts, imparting translation equivariance, and enabling hierarchical feature extraction from edges to shapes. Experimentally (Part~C1), this raised MNIST test accuracy from $97.77\%$ to $98.82\%$ using fewer parameters ($206{,}922$ vs.\ $235{,}146$), and enabled spatial image-to-image restoration in Part~C3.
+
+\qhead{4. What are feature maps?}
+
+Feature maps are the 2D spatial activation grids (output channels of a convolutional layer, shape $H' \times W'$ per kernel) obtained by convolving the input or preceding activations with learned filters and applying a nonlinearity such as ReLU. Each feature map encodes where and how strongly a specific visual pattern---such as an oriented edge, corner, or stroke in Figure~\ref{fig:c2}---occurs across the image.
+
+% ==============================================================================
+% 6. CONCLUSIONS
+% ==============================================================================
+\section{Conclusions}
+
+The laboratory experiments confirmed key foundational principles connecting neural network design, optimization, and inverse imaging problems:
+
+\begin{itemize}[nosep]
+    \item \textbf{Linear layers, activations, and conditioning (Part~A):} Explicit weighted summation matched \texttt{X @ w + b} to floating-point precision ($1.19 \times 10^{-7}$). ReLU induced sparsity by zeroing negative pre-activations while leaving positive outputs unbounded, whereas Sigmoid compressed outputs into $(0, 1)$. On Celsius-to-Fahrenheit regression, unnormalized inputs caused slow bias convergence over 50 steps ($\text{MSE} = 569.83$), whereas 8,000 steps at $\eta = 10^{-3}$ recovered $(w, b) = (1.8001, 32.0047)$ at the noise floor ($\text{MSE} = 0.2673$).
+    \item \textbf{MLP classification and regularization (Part~B):} A two-hidden-layer MLP reached $87.30\%$ test accuracy on FashionMNIST, with most errors concentrated among visually similar upper-body garments (\texttt{Shirt}: $57.30\%$). On small data ($N = 1{,}000$), tracking validation loss exposed clear overfitting after epoch 14; adding Dropout ($p = 0.5$) lowered final validation loss from $0.8482$ to $0.6251$, narrowed the accuracy gap from $17.93\%$ to $10.67\%$, and raised validation accuracy to $81.03\%$.
+    \item \textbf{Advantages of CNNs for visual tasks (Part~C1--C2):} Preserving 2D spatial structure through local convolutions and parameter sharing improved MNIST accuracy from $97.77\%$ (MLP) to $98.82\%$ (CNN) with $12.0\%$ fewer parameters. Inspecting first-layer feature maps confirmed that learned filters act as localized, orientation-selective stroke and edge detectors.
+    \item \textbf{CNN restoration for inverse problems (Part~C3):} Training a residual encoder--decoder CNN autoencoder directly on blurred/clean MNIST pairs substantially inverted severe $9 \times 9$ ($\sigma = 2.0$) Gaussian blur, improving average PSNR from $14.67\text{ dB}$ to $28.08\text{ dB}$ ($+13.40\text{ dB}$) and SSIM from $0.5338$ to $0.9808$ ($+0.4469$). Reporting both PSNR and SSIM alongside visual comparisons verified both pixel accuracy and structural fidelity.
+\end{itemize}
+
+\end{document}
