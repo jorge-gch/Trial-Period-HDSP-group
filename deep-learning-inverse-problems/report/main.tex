@@ -160,7 +160,7 @@ Synthetic data ($B = 64$) were generated with $x_c \sim \mathcal{U}(-10, 30)$ an
     \label{eq:gd}
 \end{equation}
 
-Because $x_c \in [-10, 30]$ is unnormalized, the MSE Hessian has strongly separated eigenvalues ($\lambda_{\max} \approx 468$ along the slope direction vs.\ $\lambda_{\min} \approx 1.1$ along the bias direction). Consequently, after the starter limit of 50 iterations at $\eta = 10^{-3}$, the slope overshoots to $w = 3.0994$ to compensate for an unconverged bias ($b = 1.7610$, $\text{MSE} = 569.8336$). Extending training to 8,000 iterations at the same stable learning rate $\eta = 10^{-3}$ allows both parameters to converge closely to the ground truth (Table~\ref{tab:a3} and Figure~\ref{fig:a3}).
+Because $x_c \in [-10, 30]$ is unnormalized, the empirical MSE Hessian has strongly separated eigenvalues ($\lambda_{\max} = 412.15$ along the slope direction vs.\ $\lambda_{\min} = 1.24$ along the bias direction, condition number $\kappa = 331.6$). Consequently, after the starter limit of 50 iterations at $\eta = 10^{-3}$, the slope overshoots to $w = 3.0994$ to compensate for an unconverged bias ($b = 1.7610$, $\text{MSE} = 569.8336$). Extending training to 8,000 iterations at the same stable learning rate $\eta = 10^{-3}$ allows both parameters to converge closely to the ground truth (Table~\ref{tab:a3} and Figure~\ref{fig:a3}).
 
 \begin{table}[H]
     \centering
@@ -186,6 +186,15 @@ Because $x_c \in [-10, 30]$ is unnormalized, the MSE Hessian has strongly separa
 \end{figure}
 
 At convergence, the final MSE ($0.2673$) matches the theoretical irreducible noise variance ($\sigma^2 = 0.5^2 = 0.25$), and the fitted line visually coincides with the ground-truth relationship $y = 1.8x + 32$.
+
+To visualize why convergence requires thousands of steps, Figure~\ref{fig:a3_contours} plots the 2D MSE loss contours and gradient-descent trajectory for the raw input $x_c$ alongside a standardized input $\tilde{x}_c = (x_c - \mu)/\sigma$. For raw $x_c$ ($\kappa = 331.6$), the loss forms an elongated canyon: the first 50 steps plunge into the valley floor, after which gradient descent creeps slowly toward $(1.8, 32.0)$. Standardizing the input reduces the Hessian eigenvalues to $\lambda_{\min} = \lambda_{\max} = 2.00$ ($\kappa = 1.00$), turning the level sets into concentric circles so that gradient descent with $\eta = 0.1$ reaches the optimum in 60 steps (mapping back to $w = 1.8000$, $b = 32.0061$).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{A3_extra_loss_contours.png}
+    \caption{2D MSE loss contours (log scale) and gradient-descent trajectories: (left) unnormalized $x_c \in [-10, 30]$ ($\kappa = 331.6$, 8,000 steps); (right) standardized $\tilde{x}_c$ ($\kappa = 1.00$, 60 steps).}
+    \label{fig:a3_contours}
+\end{figure}
 
 % ==============================================================================
 % 3. PART B - MULTILAYER PERCEPTRONS
@@ -227,7 +236,23 @@ with layer dimensions $784 \to 256 \to 128 \to 10$ ($235{,}146$ trainable parame
     \label{fig:b1}
 \end{figure}
 
-Figure~\ref{fig:b1} shows that items with distinctive global silhouettes---\texttt{Bag} ($98.00\%$), \texttt{Trouser} ($97.00\%$), \texttt{Sandal} ($96.50\%$), and \texttt{Sneaker} ($96.40\%$)---are classified accurately. In contrast, upper-body garments exhibit strong confusion: \texttt{Shirt} reaches only $57.30\%$, with $170$ samples predicted as \texttt{T-shirt/top}, $122$ as \texttt{Coat}, and $81$ as \texttt{Pullover}; similarly, $171$ \texttt{Pullover} images are misclassified as \texttt{Coat}, and $67$ \texttt{Ankle boot} images as \texttt{Sneaker}. Vectorizing the image discards local 2D texture and collar/sleeve geometry that separate these classes.
+Figure~\ref{fig:b1} shows that items with distinctive global silhouettes---\texttt{Bag} ($98.00\%$), \texttt{Trouser} ($97.00\%$), \texttt{Sandal} ($96.50\%$), and \texttt{Sneaker} ($96.40\%$)---are classified accurately. In contrast, upper-body garments exhibit strong confusion: out of $1{,}270$ total test errors, the most frequent confusion pairs are \texttt{Pullover} $\to$ \texttt{Coat} ($171$), \texttt{Shirt} $\to$ \texttt{T-shirt/top} ($170$), \texttt{Shirt} $\to$ \texttt{Coat} ($122$), \texttt{Shirt} $\to$ \texttt{Pullover} ($81$), \texttt{T-shirt/top} $\to$ \texttt{Shirt} ($68$), and \texttt{Ankle boot} $\to$ \texttt{Sneaker} ($67$). Vectorizing the image discards local 2D texture and collar/sleeve geometry that separate these classes.
+
+This limitation is illustrated directly by inspecting the first-layer weight matrix $W_1 \in \mathbb{R}^{256 \times 784}$ reshaped as $28 \times 28$ templates (Figure~\ref{fig:b1_weights}) and the ten most confident test misclassifications (Figure~\ref{fig:b1_errors}). Rather than localized edge detectors, MLP units learn global pixel-coordinate templates (shoulders, collars, trouser outlines, and shoe profiles). Consequently, garments with unusual or overlapping silhouettes---such as short-sleeved button-down shirts resembling \texttt{T-shirt/top} or open-sided heeled ankle boots resembling \texttt{Sandal}---produce confident errors ($99.6\%$--$100.0\%$ softmax probability).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.66\textwidth]{B1_extra_mlp_weight_templates.png}
+    \caption{Top-16 first-layer MLP neurons ranked by weight norm $\|w\|_2$, reshaped into $28 \times 28$ templates (red: positive weights, blue: negative weights).}
+    \label{fig:b1_weights}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{B1_extra_confident_errors.png}
+    \caption{Top-10 most confident misclassifications on FashionMNIST test images, showing predicted class confidence versus probability assigned to the true label.}
+    \label{fig:b1_errors}
+\end{figure}
 
 \subsection{B2: Small-Data Overfitting and Regularization}
 
@@ -258,6 +283,35 @@ To isolate overfitting, the training set was restricted to $N = 1{,}000$ randoml
 
 \textbf{Discussion:} Without regularization, the high-capacity MLP memorizes the 1,000 training images (training loss drops to $0.0711$ and training accuracy reaches $97.40\%$), while validation loss rebounds from its minimum of $0.5734$ at epoch 14 to $0.8482$ at epoch 40, leaving a $17.93\%$ train--validation accuracy gap. Introducing Dropout ($p = 0.5$) randomly zeroes half of the hidden activations during each update, preventing neuron co-adaptation. As a result, training loss decreases more conservatively ($0.2534$), the minimum validation loss improves to $0.5572$ (epoch 24), final validation loss remains much lower ($0.6251$ vs.\ $0.8482$), the generalization gap shrinks to $10.67\%$, and test accuracy increases by $+1.56$ percentage points to $81.03\%$.
 
+To compare regularization mechanisms more broadly and evaluate data scaling, two additional analyses were conducted (Table~\ref{tab:b2_extra} and Figure~\ref{fig:b2_extra}): (a) a four-way comparison on $N = 1{,}000$ adding $L_2$ weight decay ($10^{-2}$) and combined Dropout + weight decay, and (b) a learning curve of an unregularized MLP ($784 \to 256 \to 128 \to 10$, 15 epochs) across nested training sizes $N \in \{250, 500, 1{,}000, 3{,}000, 10{,}000, 30{,}000\}$.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4.5pt}
+    \caption{Extended regularization comparison on $N = 1{,}000$ (40 epochs) and learning curve across dataset sizes $N$ (unregularized MLP, 15 epochs).}
+    \label{tab:b2_extra}
+    \begin{tabular}{lccccc}
+        \toprule
+        \textbf{Regularization ($N=1{,}000$)} & \textbf{Train Loss} & \textbf{Best Val (Ep.)} & \textbf{Final Val} & \textbf{Val Acc.} & \textbf{Gap} \\
+        \midrule
+        No regularization        & $0.0711$ & $0.5734$ (14) & $0.8482$ & $79.47\%$ & $17.93\%$ \\
+        Weight Decay ($10^{-2}$) & $0.3240$ & $0.5787$ (38) & $0.6348$ & $77.73\%$ & $10.87\%$ \\
+        Dropout ($p=0.5$)        & $0.2534$ & $0.5572$ (24) & $0.6251$ & $81.03\%$ & $10.67\%$ \\
+        Dropout + WD ($10^{-2}$) & $0.4788$ & $0.5662$ (39) & $0.6144$ & $78.05\%$ & $7.95\%$  \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{B2_extra_reg_and_learning_curve.png}
+    \caption{Extended Part~B2 analysis: (left) validation loss across four regularization strategies on $N = 1{,}000$; (right) learning curve showing training accuracy, validation accuracy, and the contracting generalization gap from $N = 250$ ($16.71\%$ gap) to $N = 30{,}000$ ($4.47\%$ gap).}
+    \label{fig:b2_extra}
+\end{figure}
+
+While all three regularized configurations suppress late-epoch validation divergence relative to the unregularized baseline, Dropout alone achieves the best balance between bias and variance ($81.03\%$ validation accuracy and lowest minimum validation loss $0.5572$), whereas adding heavy $L_2$ decay ($10^{-2}$) further compresses the gap ($7.95\%$) at the cost of slight underfitting ($78.05\%$ validation accuracy). Independently, increasing the training set from $N = 250$ to $N = 30{,}000$ raises validation accuracy from $68.89\%$ to $87.69\%$ and cuts the generalization gap nearly fourfold (from $16.71\%$ to $4.47\%$).
+
 % ==============================================================================
 % 4. PART C - CONVOLUTIONAL NEURAL NETWORKS
 % ==============================================================================
@@ -282,7 +336,7 @@ To ensure a fair comparison on the same dataset (MNIST, 60,000 training and 10,0
         \textbf{Model} & \textbf{Trainable Params} & \textbf{Final Train Loss} & \textbf{Test Accuracy} & \textbf{Test Error} \\
         \midrule
         MLP & $235{,}146$ & $0.0520$ & $97.77\%$ & $2.23\%$ \\
-        CNN & $206{,}922$ & $0.0303$ & $98.82\%$ & $1.18\%$ \\
+        CNN & $206{,}922$ & $0.0305$ & $98.82\%$ & $1.18\%$ \\
         \bottomrule
     \end{tabular}
 \end{table}
@@ -307,31 +361,58 @@ Passing the first MNIST test sample (digit \texttt{7}, shape $1 \times 28 \times
     \label{fig:c2}
 \end{figure}
 
-\textbf{Observations:} Each learned $3 \times 3$ kernel responds selectively to distinct local structures while retaining the spatial layout of the digit. Feature Map~1 strongly highlights the top horizontal bar of the \texttt{7}; Feature Maps~3, 4, 5, and~7 activate primarily along the slanted vertical stroke and its boundaries at slightly shifted offsets; Feature Map~6 emphasizes the upper-left corner and top edge; Feature Map~2 preserves the overall foreground silhouette over a nonzero bias level; and Feature Map~0 is entirely suppressed to zero by ReLU because its filter does not match the features present in this digit.
+\textbf{Observations:} Each learned $3 \times 3$ kernel responds selectively to distinct local structures while retaining the spatial layout of the digit. Feature Map~1 strongly highlights the top horizontal bar of the \texttt{7}; Feature Maps~3, 4, 5, and~7 activate primarily along the slanted vertical stroke and its boundaries at slightly shifted offsets; Feature Map~6 emphasizes the upper-left corner and top edge; Feature Map~2 preserves the overall foreground silhouette over a nonzero bias level; and Feature Map~0 is entirely zero.
+
+To inspect how these activations arise and evolve with depth, Figure~\ref{fig:c2_hierarchy} displays the learned $3 \times 3$ \texttt{Conv1} kernels alongside their \texttt{Conv1 + ReLU} ($28 \times 28$) and deeper \texttt{Conv2 + ReLU} ($14 \times 14$) feature maps. The \texttt{Conv1} kernels clearly exhibit oriented edge patterns (e.g., negative-top/positive-bottom weights in Channel~1 detecting horizontal strokes), while \texttt{Conv2} maps become sparser and isolate higher-level stroke segments and junctions. Moreover, evaluating \texttt{Conv1} Channel~0 across digits \texttt{0}--\texttt{9} (Figure~\ref{fig:c2_ch0}) and across 1,000 MNIST test images confirms that Channel~0 is a genuine \textbf{dead ReLU} neuron ($\max$ activation $= 0.0000$, $0.0\%$ nonzero pixels across all 1,000 samples), while the remaining 15 channels stay active ($12.0\%$--$100.0\%$ nonzero pixels).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{C2_extra_kernels_and_hierarchy.png}
+    \caption{Hierarchical CNN representations for MNIST digit \texttt{7}: learned $3 \times 3$ \texttt{Conv1} kernels (top), \texttt{Conv1 + ReLU} maps at $28 \times 28$ (middle), and \texttt{Conv2 + ReLU} maps at $14 \times 14$ (bottom).}
+    \label{fig:c2_hierarchy}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{C2_extra_channel0_across_digits.png}
+    \caption{Diagnostic check of \texttt{Conv1} Channel~0 across digits \texttt{0}--\texttt{9}, confirming identically zero activation (a dead ReLU unit) on all classes.}
+    \label{fig:c2_ch0}
+\end{figure}
 
 \subsection{Image Deblurring and Reconstruction}
 
-Image deblurring was formulated as an inverse problem with forward model $y = x * k$, where $k$ is a normalized $9 \times 9$ isotropic Gaussian blur kernel ($\sigma = 2.0$) applied to clean MNIST digits $x \in [0, 1]^{1 \times 28 \times 28}$. A compact encoder--decoder CNN autoencoder (\texttt{DeblurCNN}) with channel progression $16 \to 32 \to 64 \to 32 \to 16$, $2 \times 2$ max-pooling, transposed convolutions, encoder--decoder skip concatenations, and a residual output $\hat{x} = y + \Delta_\theta(y)$ was trained for 5 epochs on MNIST using MSE loss and Adam ($\eta = 10^{-3}$). Training MSE dropped from $0.008305$ (epoch 1) to $0.001933$ (epoch 5).
+Image deblurring was formulated as an inverse problem with forward model $y = x * k$, where $k$ is a normalized $9 \times 9$ isotropic Gaussian blur kernel ($\sigma = 2.0$) applied to clean MNIST digits $x \in [0, 1]^{1 \times 28 \times 28}$. A compact encoder--decoder CNN autoencoder (\texttt{DeblurCNN}) with channel progression $16 \to 32 \to 64 \to 32 \to 16$, $2 \times 2$ max-pooling, transposed convolutions, encoder--decoder skip concatenations, and a residual output $\hat{x} = y + \Delta_\theta(y)$ was trained for 5 epochs on MNIST using MSE loss and Adam ($\eta = 10^{-3}$).
 
-Reconstruction quality was quantified on 10 test batches ($2{,}560$ images) using Peak Signal-to-Noise Ratio (PSNR) and Structural Similarity Index Measure (SSIM) with $L = 1.0$, $C_1 = (0.01 L)^2$, $C_2 = (0.03 L)^2$, and a $7 \times 7$ Gaussian window ($\sigma = 1.5$):
+Reconstruction quality was quantified using Peak Signal-to-Noise Ratio (PSNR) and Structural Similarity Index Measure (SSIM) with $L = 1.0$, $C_1 = (0.01 L)^2$, $C_2 = (0.03 L)^2$, and a $7 \times 7$ Gaussian window ($\sigma = 1.5$):
 \begin{equation}
     \text{PSNR}(\hat{x}, x) = 10 \log_{10}\!\left(\frac{L^2}{\text{MSE}(\hat{x}, x)}\right), \qquad
     \text{SSIM}(\hat{x}, x) = \frac{(2\mu_{\hat{x}}\mu_x + C_1)(2\sigma_{\hat{x}x} + C_2)}{(\mu_{\hat{x}}^2 + \mu_x^2 + C_1)(\sigma_{\hat{x}}^2 + \sigma_x^2 + C_2)}.
     \label{eq:metrics}
 \end{equation}
 
+Figure~\ref{fig:c3_curves} tracks MSE loss, test PSNR, and test SSIM across all five training epochs (evaluated on 10 test batches, $2{,}560$ images). Training MSE drops from $0.008242$ to $0.001906$ while test MSE closely follows from $0.003296$ to $0.001836$, indicating smooth convergence without overfitting. Already after epoch~1, the network surpasses the blurred baseline by $+11.02\text{ dB}$ ($14.67 \to 25.69\text{ dB}$) and raises SSIM from $0.5338$ to $0.9570$, continuing to improve monotonically in PSNR to $28.10\text{ dB}$ at epoch~5 (Table~\ref{tab:c3}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{C3_training_curves.png}
+    \caption{Evolution of \texttt{DeblurCNN} across training epochs: (left) train and test MSE loss; (center) test PSNR versus blurred baseline; (right) test SSIM versus blurred baseline.}
+    \label{fig:c3_curves}
+\end{figure}
+
 \begin{table}[H]
     \centering
-    \caption{Quantitative deblurring evaluation averaged over 10 MNIST test batches ($2{,}560$ images).}
+    \caption{Quantitative deblurring evaluation on 10 MNIST test batches ($2{,}560$ images) and the full test set ($10{,}000$ images).}
     \label{tab:c3}
-    \begin{tabular}{lcc}
+    \begin{tabular}{lcccc}
         \toprule
-        \textbf{Comparison} & \textbf{Average PSNR (dB)} & \textbf{Average SSIM} \\
+        \textbf{Comparison} & \multicolumn{2}{c}{\textbf{10 Test Batches ($2{,}560$)}} & \multicolumn{2}{c}{\textbf{Full Test Set ($10{,}000$)}} \\
+        \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+         & \textbf{PSNR (dB)} & \textbf{SSIM} & \textbf{PSNR (dB)} & \textbf{SSIM} \\
         \midrule
-        Blurred measurement $y$ vs.\ Ground truth $x$ & $14.67$ & $0.5338$ \\
-        CNN reconstruction $\hat{x}$ vs.\ Ground truth $x$ & $28.08$ & $0.9808$ \\
+        Blurred measurement $y$ vs.\ GT $x$      & $14.67$ & $0.5338$ & $14.57$ & $0.5336$ \\
+        CNN reconstruction $\hat{x}$ vs.\ GT $x$ & $28.10$ & $0.9745$ & $28.13$ & $0.9748$ \\
         \midrule
-        \textbf{Improvement (Gain)} & $\mathbf{+13.40}$ & $\mathbf{+0.4469}$ \\
+        \textbf{Improvement (Gain)} & $\mathbf{+13.43}$ & $\mathbf{+0.4407}$ & $\mathbf{+13.56}$ & $\mathbf{+0.4412}$ \\
         \bottomrule
     \end{tabular}
 \end{table}
@@ -343,7 +424,23 @@ Reconstruction quality was quantified on 10 test batches ($2{,}560$ images) usin
     \label{fig:c3}
 \end{figure}
 
-\textbf{Assessment:} The CNN substantially improved both pixel-level and structural image quality, raising average PSNR from $14.67\text{ dB}$ to $28.08\text{ dB}$ ($+13.40\text{ dB}$) and average SSIM from $0.5338$ to $0.9808$ ($+0.4469$). Visually (Figure~\ref{fig:c3}), heavily smeared inputs---such as digits \texttt{7} ($15.02 \to 30.19\text{ dB}$, SSIM $0.546 \to 0.987$), \texttt{2} ($13.61 \to 28.84\text{ dB}$, SSIM $0.478 \to 0.983$), \texttt{1} ($17.31 \to 35.05\text{ dB}$, SSIM $0.659 \to 0.995$), and \texttt{0} ($14.06 \to 27.48\text{ dB}$, SSIM $0.532 \to 0.982$)---are restored into sharp, high-contrast strokes closely matching the ground truth.
+\textbf{Assessment:} The CNN substantially improved both pixel-level and structural image quality, raising average PSNR from $14.67\text{ dB}$ to $28.10\text{ dB}$ ($+13.43\text{ dB}$) and average SSIM from $0.5338$ to $0.9745$ ($+0.4407$) on the 10-batch evaluation (and $+13.56\text{ dB}$ / $+0.4412$ across all 10,000 test images). Visually (Figure~\ref{fig:c3}), heavily smeared inputs---such as digits \texttt{7} ($15.02 \to 30.47\text{ dB}$, SSIM $0.546 \to 0.980$), \texttt{2} ($13.61 \to 28.77\text{ dB}$, SSIM $0.478 \to 0.973$), \texttt{1} ($17.31 \to 34.92\text{ dB}$, SSIM $0.659 \to 0.987$), and \texttt{0} ($14.06 \to 27.52\text{ dB}$, SSIM $0.532 \to 0.979$)---are restored into sharp, high-contrast strokes closely matching the ground truth.
+
+Evaluating every image in the 10,000-sample test set reveals consistent restoration gains across all ten digit classes (Figure~\ref{fig:c3_by_digit}), while highlighting geometry-dependent difficulty. Simple, sparse strokes achieve the highest accuracy---\texttt{1} averages $32.03\text{ dB}$ ($+15.28\text{ dB}$, SSIM $0.9830$) and \texttt{7} averages $29.24\text{ dB}$ ($+14.26\text{ dB}$)---whereas digits with tight crossing loops such as \texttt{8} are hardest ($26.05\text{ dB}$, $+12.11\text{ dB}$, SSIM $0.9714$) because adjacent strokes merge more strongly under the $9 \times 9$ Gaussian blur. This pattern is confirmed by the extreme cases in Figure~\ref{fig:c3_best_worst}: all top-3 reconstructions are clean vertical \texttt{1}s reaching $37.1$--$39.2\text{ dB}$ (SSIM $0.988$--$0.990$), while the three lowest-PSNR cases ($20.4$--$21.1\text{ dB}$) occur on an anomalous \texttt{2} with an extra vertical artifact and two intricate \texttt{8}s, yet still recover crisp, recognizable digits with SSIM $0.911$--$0.930$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{C3_extra_metrics_by_digit.png}
+    \caption{Per-digit PSNR (left) and SSIM (right) distributions across all $10{,}000$ MNIST test images comparing blurred measurements $y$ against \texttt{DeblurCNN} reconstructions $\hat{x}$.}
+    \label{fig:c3_by_digit}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{C3_extra_best_and_worst.png}
+    \caption{Extreme restoration cases across the $10{,}000$-image test set: top-3 highest-PSNR reconstructions (left) versus the 3 most challenging lowest-PSNR reconstructions (right).}
+    \label{fig:c3_best_worst}
+\end{figure}
 
 % ==============================================================================
 % 5. ANALYSIS QUESTIONS
@@ -409,10 +506,10 @@ Feature maps are the 2D spatial activation grids (output channels of a convoluti
 The laboratory experiments confirmed key foundational principles connecting neural network design, optimization, and inverse imaging problems:
 
 \begin{itemize}[nosep]
-    \item \textbf{Linear layers, activations, and conditioning (Part~A):} Explicit weighted summation matched \texttt{X @ w + b} to floating-point precision ($1.19 \times 10^{-7}$). ReLU induced sparsity by zeroing negative pre-activations while leaving positive outputs unbounded, whereas Sigmoid compressed outputs into $(0, 1)$. On Celsius-to-Fahrenheit regression, unnormalized inputs caused slow bias convergence over 50 steps ($\text{MSE} = 569.83$), whereas 8,000 steps at $\eta = 10^{-3}$ recovered $(w, b) = (1.8001, 32.0047)$ at the noise floor ($\text{MSE} = 0.2673$).
-    \item \textbf{MLP classification and regularization (Part~B):} A two-hidden-layer MLP reached $87.30\%$ test accuracy on FashionMNIST, with most errors concentrated among visually similar upper-body garments (\texttt{Shirt}: $57.30\%$). On small data ($N = 1{,}000$), tracking validation loss exposed clear overfitting after epoch 14; adding Dropout ($p = 0.5$) lowered final validation loss from $0.8482$ to $0.6251$, narrowed the accuracy gap from $17.93\%$ to $10.67\%$, and raised validation accuracy to $81.03\%$.
-    \item \textbf{Advantages of CNNs for visual tasks (Part~C1--C2):} Preserving 2D spatial structure through local convolutions and parameter sharing improved MNIST accuracy from $97.77\%$ (MLP) to $98.82\%$ (CNN) with $12.0\%$ fewer parameters. Inspecting first-layer feature maps confirmed that learned filters act as localized, orientation-selective stroke and edge detectors.
-    \item \textbf{CNN restoration for inverse problems (Part~C3):} Training a residual encoder--decoder CNN autoencoder directly on blurred/clean MNIST pairs substantially inverted severe $9 \times 9$ ($\sigma = 2.0$) Gaussian blur, improving average PSNR from $14.67\text{ dB}$ to $28.08\text{ dB}$ ($+13.40\text{ dB}$) and SSIM from $0.5338$ to $0.9808$ ($+0.4469$). Reporting both PSNR and SSIM alongside visual comparisons verified both pixel accuracy and structural fidelity.
+    \item \textbf{Linear layers, activations, and conditioning (Part~A):} Explicit weighted summation matched \texttt{X @ w + b} to floating-point precision ($1.19 \times 10^{-7}$). ReLU induced sparsity by zeroing negative pre-activations while leaving positive outputs unbounded, whereas Sigmoid compressed outputs into $(0, 1)$. On Celsius-to-Fahrenheit regression, unnormalized inputs produced an ill-conditioned Hessian ($\kappa = 331.6$) requiring 8,000 steps to recover $(w, b) = (1.8001, 32.0047)$ at the noise floor ($\text{MSE} = 0.2673$), whereas input standardization ($\kappa = 1.00$) converged in 60 steps.
+    \item \textbf{MLP classification and regularization (Part~B):} A two-hidden-layer MLP reached $87.30\%$ test accuracy on FashionMNIST, learning global pixel templates and concentrating errors on visually overlapping upper-body garments (\texttt{Shirt}: $57.30\%$). On small data ($N = 1{,}000$), Dropout ($p = 0.5$) achieved the strongest generalization ($81.03\%$ accuracy, $0.5572$ best validation loss) among four regularization settings, while scaling training size from $N = 250$ to $N = 30{,}000$ reduced the overfitting gap from $16.71\%$ to $4.47\%$.
+    \item \textbf{Advantages of CNNs for visual tasks (Part~C1--C2):} Preserving 2D spatial structure through local convolutions and parameter sharing improved MNIST accuracy from $97.77\%$ (MLP) to $98.82\%$ (CNN) with $12.0\%$ fewer parameters. Inspecting learned $3 \times 3$ kernels and \texttt{Conv1}/\texttt{Conv2} maps revealed hierarchical edge-to-part extraction as well as one dead ReLU channel (\texttt{Conv1} Channel~0).
+    \item \textbf{CNN restoration for inverse problems (Part~C3):} Training a residual encoder--decoder CNN autoencoder directly on blurred/clean MNIST pairs substantially inverted severe $9 \times 9$ ($\sigma = 2.0$) Gaussian blur, improving average PSNR from $14.57\text{ dB}$ to $28.13\text{ dB}$ ($+13.56\text{ dB}$) and SSIM from $0.5336$ to $0.9748$ ($+0.4412$) across all $10{,}000$ test images ($+13.43\text{ dB}$ / $+0.4407$ on the 10-batch benchmark), with highest fidelity on sparse digits (\texttt{1}: $32.03\text{ dB}$) and lowest on intricate loops (\texttt{8}: $26.05\text{ dB}$).
 \end{itemize}
 
 \end{document}
