@@ -391,7 +391,14 @@ To inspect how these activations arise and evolve with depth, Figure~\ref{fig:c2
 
 \subsection{Image Deblurring and Reconstruction}
 
-Image deblurring was formulated as an inverse problem with forward model $y = x * k$, where $k$ is a normalized $9 \times 9$ isotropic Gaussian blur kernel ($\sigma = 2.0$) applied to clean MNIST digits $x \in [0, 1]^{1 \times 28 \times 28}$. A compact encoder--decoder CNN autoencoder (\texttt{DeblurCNN}) with channel progression $16 \to 32 \to 64 \to 32 \to 16$, $2 \times 2$ max-pooling, transposed convolutions, encoder--decoder skip concatenations, and a residual output $\hat{x} = y + \Delta_\theta(y)$ was trained for 5 epochs on MNIST using MSE loss and Adam ($\eta = 10^{-3}$).
+Image deblurring was formulated as an inverse problem with forward model $y = x * k$, where $k$ is a normalized $9 \times 9$ isotropic Gaussian blur kernel ($\sigma = 2.0$) applied to clean MNIST digits $x \in [0, 1]^{1 \times 28 \times 28}$. A compact residual U-Net encoder--decoder CNN (\texttt{DeblurCNN}, Figure~\ref{fig:c3_arch}) with channel progression $16 \to 32 \to 64 \to 32 \to 16$, $2 \times 2$ max-pooling, transposed convolutions, encoder--decoder skip concatenations, and a global residual output $\hat{x} = y + \Delta_\theta(y)$ ($59{,}137$ trainable parameters) was trained for 5 epochs on MNIST using MSE loss and Adam ($\eta = 10^{-3}$).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{C3_deblurcnn_architecture.png}
+    \caption{Architecture of \texttt{DeblurCNN}, a compact residual U-Net ($59{,}137$ trainable parameters) spanning three spatial scales ($28 \times 28$, $14 \times 14$, and $7 \times 7$) with channel-concatenation skip connections (\texttt{e1}, \texttt{e2}) and a global residual output ($\hat{x} = y + d_1$).}
+    \label{fig:c3_arch}
+\end{figure}
 
 Reconstruction quality was quantified using Peak Signal-to-Noise Ratio (PSNR) and Structural Similarity Index Measure (SSIM) with $L = 1.0$, $C_1 = (0.01 L)^2$, $C_2 = (0.03 L)^2$, and a $7 \times 7$ Gaussian window ($\sigma = 1.5$):
 \begin{equation}
