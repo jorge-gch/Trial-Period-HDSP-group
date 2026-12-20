@@ -1,0 +1,34 @@
+% ============================================================
+% preamble.tex — shared publication-grade setup for TikZ figures
+% Based on tikz-scientific-figures skill (Okabe-Ito palette).
+% ============================================================
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+% --- core TikZ / diagram stacks ---
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{
+  positioning, calc, arrows.meta,
+  decorations.pathreplacing,
+  shapes.geometric, fit, backgrounds,
+  patterns
+}
+
+% --- math + units ---
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+
+% --- colour-blind-safe palette (Okabe-Ito) ---
+\definecolor{cbBlue}{RGB}{0,114,178}
+\definecolor{cbOrange}{RGB}{230,159,0}
+\definecolor{cbGreen}{RGB}{0,158,115}
+\definecolor{cbVermillion}{RGB}{213,94,0}
+\definecolor{cbPurple}{RGB}{204,121,167}
+\definecolor{cbSky}{RGB}{86,180,233}
+\definecolor{cbYellow}{RGB}{240,228,66}
+\definecolor{cbBlack}{RGB}{0,0,0}
+\definecolor{cbSlate}{RGB}{72,84,96}
+\definecolor{cbLightBg}{RGB}{247,249,252}

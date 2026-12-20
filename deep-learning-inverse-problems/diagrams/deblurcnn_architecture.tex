@@ -1,0 +1,297 @@
+% ============================================================
+% deblurcnn_architecture.tex — Paper-style 3D U-Net architecture
+% diagram for DeblurCNN (Part C3, Implementation_exercises_DL.ipynb).
+%
+%   compile:  bash .agents/skills/tikz-scientific-figures/scripts/compile.sh deblurcnn_architecture.tex
+%   preview:  bash .agents/skills/tikz-scientific-figures/scripts/preview.sh deblurcnn_architecture.pdf
+%   to SVG :  bash .agents/skills/tikz-scientific-figures/scripts/export_svg.sh deblurcnn_architecture.tex
+% ============================================================
+\documentclass[border=4pt]{standalone}
+\input{preamble.tex}
+
+% ============================================================
+% ===== TUNABLES — edit only this block to restyle/resize ====
+% Row vertical centers (cm)
+\def\yOne{5.10}        % 28x28 full scale
+\def\yTwo{2.05}        % 14x14 half scale
+\def\yThree{-0.28}     % 7x7 bottleneck
+
+% Spatial slab heights (cm) and 3D oblique depth offsets (cm)
+\def\hOne{2.06}\def\dOne{0.34}
+\def\hTwo{1.32}\def\dTwo{0.24}
+\def\hThree{0.80}\def\dThree{0.16}
+
+% Channel slab widths (cm)
+\def\wOne{0.24}        % C = 1
+\def\wSixteen{0.44}    % C = 16
+\def\wThirtyTwo{0.60}  % C = 32
+\def\wSixtyFour{0.92}  % C = 64
+
+% Global residual rail y-level and legend y-level
+\def\yRes{7.08}
+\def\yLegend{-1.78}
+% ============================================================
+
+% Helper macro: draw a 3D oblique feature-map cuboid
+% #1 = base color, #2 = x_left, #3 = y_center, #4 = width (channels),
+% #5 = height (spatial), #6 = depth offset (3D), #7 = extra border style
+\newcommand{\tensorbox}[7]{%
+  \pgfmathsetmacro{\xl}{#2}%
+  \pgfmathsetmacro{\xr}{#2+#4}%
+  \pgfmathsetmacro{\yb}{#3-#5/2}%
+  \pgfmathsetmacro{\yt}{#3+#5/2}%
+  \pgfmathsetmacro{\dx}{#6}%
+  \pgfmathsetmacro{\dy}{#6*0.82}%
+  % Top face
+  \filldraw[fill=#1!12, draw=#1!78!black, line width=0.55pt, line join=round, #7]
+    (\xl,\yt) -- (\xl+\dx,\yt+\dy) -- (\xr+\dx,\yt+\dy) -- (\xr,\yt) -- cycle;
+  % Right side face
+  \filldraw[fill=#1!34, draw=#1!78!black, line width=0.55pt, line join=round, #7]
+    (\xr,\yb) -- (\xr+\dx,\yb+\dy) -- (\xr+\dx,\yt+\dy) -- (\xr,\yt) -- cycle;
+  % Front face
+  \filldraw[fill=#1!22, draw=#1!78!black, line width=0.55pt, line join=round, #7]
+    (\xl,\yb) rectangle (\xr,\yt);
+}
+
+% Helper macro: draw a copied skip-connection 3D cuboid (light/dashed)
+\newcommand{\copybox}[6]{%
+  \pgfmathsetmacro{\xl}{#2}%
+  \pgfmathsetmacro{\xr}{#2+#4}%
+  \pgfmathsetmacro{\yb}{#3-#5/2}%
+  \pgfmathsetmacro{\yt}{#3+#5/2}%
+  \pgfmathsetmacro{\dx}{#6}%
+  \pgfmathsetmacro{\dy}{#6*0.82}%
+  % Top face
+  \filldraw[fill=#1!7, draw=#1!70!black, line width=0.55pt, densely dashed, line join=round]
+    (\xl,\yt) -- (\xl+\dx,\yt+\dy) -- (\xr+\dx,\yt+\dy) -- (\xr,\yt) -- cycle;
+  % Front face (right face is flush with the fused upsampled slab)
+  \filldraw[fill=#1!11, draw=#1!70!black, line width=0.55pt, densely dashed, line join=round]
+    (\xl,\yb) rectangle (\xr,\yt);
+}
+
+% Helper macro: stylized subtle 2D image slices inside input/output front face
+\newcommand{\imagegrid}[5]{% #1=x_l, #2=y_c, #3=w, #4=h, #5=color
+  \pgfmathsetmacro{\xl}{#1}\pgfmathsetmacro{\yb}{#2-#4/2}%
+  \foreach \k in {1,...,6} {
+    \draw[#5!42, line width=0.25pt] (\xl, \yb + \k*#4/7) -- (\xl+#3, \yb + \k*#4/7);
+  }
+}
+
+\begin{document}
+\begin{tikzpicture}[
+  >=Stealth,
+  convArr/.style={-{Stealth[length=5.5pt,width=4.2pt]}, line width=1.25pt, color=cbBlue},
+  convLinArr/.style={-{Stealth[length=5.5pt,width=4.2pt]}, line width=1.25pt, color=cbOrange!92!black},
+  poolArr/.style={-{Stealth[length=5.5pt,width=4.2pt]}, line width=1.25pt, color=cbVermillion},
+  upArr/.style={-{Stealth[length=5.5pt,width=4.2pt]}, line width=1.25pt, color=cbGreen!90!black},
+  skipArr/.style={-{Stealth[length=5.5pt,width=4.2pt]}, line width=1.0pt, densely dashed, color=cbPurple!85!black},
+  resArr/.style={-{Stealth[length=5.5pt,width=4.2pt]}, line width=1.15pt, color=cbBlack!85},
+  chLbl/.style={font=\scriptsize\bfseries, text=cbBlack!85, inner sep=1pt},
+  symLbl/.style={font=\scriptsize, text=cbSlate, inner sep=1pt},
+  scaleLbl/.style={font=\scriptsize\bfseries, text=cbSlate, align=right},
+  stageLbl/.style={font=\scriptsize\ttfamily, text=cbSlate!90, inner sep=1pt},
+  opLbl/.style={font=\tiny, text=cbBlack!78, inner sep=1pt},
+]
+
+% ============================================================
+% 1. SUBTLE HORIZONTAL SCALE BANDS (BACKGROUND LAYER)
+% ============================================================
+\begin{scope}[on background layer]
+  \fill[cbLightBg, rounded corners=3pt] (-1.60, 3.46) rectangle (16.30, 6.70);
+  \fill[cbLightBg, rounded corners=3pt] (-1.60, 0.94) rectangle (16.30, 3.10);
+  \fill[cbLightBg, rounded corners=3pt] (-1.60, -1.10) rectangle (16.30, 0.56);
+
+  % Left-margin spatial resolution labels
+  \node[scaleLbl] at (-0.84, \yOne) {$28 \times 28$\\[-1pt]{\tiny\normalfont Full scale}};
+  \node[scaleLbl] at (-0.84, \yTwo) {$14 \times 14$\\[-1pt]{\tiny\normalfont Half scale}};
+  \node[scaleLbl] at (-0.84, \yThree) {$7 \times 7$\\[-1pt]{\tiny\normalfont Bottleneck}};
+\end{scope}
+
+% ============================================================
+% 2. LEVEL 1 — ENCODER 1 (28 x 28)
+% ============================================================
+% Input y: (1, 28, 28)
+\tensorbox{cbSlate}{0.00}{\yOne}{\wOne}{\hOne}{\dOne}{}
+\imagegrid{0.00}{\yOne}{\wOne}{\hOne}{cbSlate}
+\node[chLbl] at (0.12 + \dOne/2, \yOne + \hOne/2 + \dOne*0.82 + 0.16) {$1$};
+\node[symLbl, align=center] at (0.12, \yOne - \hOne/2 - 0.30) {$y$\\[-2pt]{\tiny Blurred}};
+
+% Conv1a: 1 -> 16 + ReLU
+\draw[convArr] (0.62, \yOne) -- (1.36, \yOne);
+
+% enc1_1: (16, 28, 28)
+\tensorbox{cbBlue}{1.40}{\yOne}{\wSixteen}{\hOne}{\dOne}{}
+\node[chLbl] at (1.62 + \dOne/2, \yOne + \hOne/2 + \dOne*0.82 + 0.16) {$16$};
+
+% Conv1b: 16 -> 16 + ReLU
+\draw[convArr] (2.22, \yOne) -- (2.96, \yOne);
+
+% enc1_2 (e1): (16, 28, 28)
+\tensorbox{cbBlue}{3.00}{\yOne}{\wSixteen}{\hOne}{\dOne}{}
+\node[chLbl] at (3.22 + \dOne/2, \yOne + \hOne/2 + \dOne*0.82 + 0.16) {$16$};
+
+% Clean aligned labels below enc1
+\node[stageLbl] at (1.62, \yOne - \hOne/2 - 0.24) {enc1};
+\node[symLbl, anchor=east] at (3.08, \yOne - \hOne/2 - 0.24) {$e_1$};
+
+% ============================================================
+% 3. DOWNSAMPLE 1 (MaxPool 2x2) & LEVEL 2 — ENCODER 2 (14 x 14)
+% ============================================================
+% Down arrow e1 -> pool(e1)
+\draw[poolArr] (3.22, \yOne - \hOne/2 - 0.05) -- (3.22, \yTwo + \hTwo/2 + \dTwo*0.82 + 0.06);
+\node[opLbl, text=cbVermillion!90!black, right=2.5pt] at (3.24, 3.28) {MaxPool $2{\times}2$};
+
+% pool(e1): (16, 14, 14)
+\tensorbox{cbSky}{3.00}{\yTwo}{\wSixteen}{\hTwo}{\dTwo}{}
+\node[chLbl, anchor=south west] at (3.30, \yTwo + \hTwo/2 + \dTwo*0.82 + 0.06) {$16$};
+
+% Conv2: 16 -> 32 + ReLU
+\draw[convArr] (3.72, \yTwo) -- (4.50, \yTwo);
+
+% enc2 (e2): (32, 14, 14)
+\tensorbox{cbBlue}{4.54}{\yTwo}{\wThirtyTwo}{\hTwo}{\dTwo}{}
+\node[chLbl] at (4.84 + \dTwo/2, \yTwo + \hTwo/2 + \dTwo*0.82 + 0.15) {$32$};
+\node[stageLbl] at (3.85, \yTwo - \hTwo/2 - 0.22) {enc2};
+\node[symLbl, anchor=east] at (4.70, \yTwo - \hTwo/2 - 0.22) {$e_2$};
+
+% ============================================================
+% 4. DOWNSAMPLE 2 (MaxPool 2x2) & LEVEL 3 — BOTTLENECK (7 x 7)
+% ============================================================
+% Down arrow e2 -> pool(e2)
+\draw[poolArr] (4.84, \yTwo - \hTwo/2 - 0.05) -- (4.84, \yThree + \hThree/2 + \dThree*0.82 + 0.06);
+\node[opLbl, text=cbVermillion!90!black, right=2.5pt] at (4.86, 0.75) {MaxPool $2{\times}2$};
+
+% pool(e2): (32, 7, 7)
+\tensorbox{cbSky}{4.54}{\yThree}{\wThirtyTwo}{\hThree}{\dThree}{}
+\node[chLbl, anchor=south west] at (4.92, \yThree + \hThree/2 + \dThree*0.82 + 0.05) {$32$};
+
+% Conv_bn: 32 -> 64 + ReLU
+\draw[convArr] (5.34, \yThree) -- (6.16, \yThree);
+
+% bottleneck (bn): (64, 7, 7)
+\tensorbox{cbBlue}{6.20}{\yThree}{\wSixtyFour}{\hThree}{\dThree}{}
+\node[chLbl] at (6.66 + \dThree/2, \yThree + \hThree/2 + \dThree*0.82 + 0.14) {$64$};
+\node[symLbl] at (6.66, \yThree - \hThree/2 - 0.22) {$bn$\ (\texttt{bottleneck})};
+
+% ============================================================
+% 5. UPSAMPLE 2 (up2) & LEVEL 2 — DECODER 2 (14 x 14)
+% ============================================================
+% Up2 arrow: right from bn then straight up into up2(bn) slab
+\draw[upArr, rounded corners=4pt]
+  (7.32, \yThree) -- (8.72, \yThree) -- (8.72, \yTwo - \hTwo/2 - 0.05);
+\node[opLbl, text=cbGreen!75!black, right=2.5pt, align=left] at (8.76, 0.56) {\texttt{up2}\\ConvT $2{\times}2$, $s{=}2$};
+
+% Concat 2: copied e2 (32) + up2(bn) (32) = 64 ch @ 14x14
+\copybox{cbPurple}{7.90}{\yTwo}{0.52}{\hTwo}{\dTwo}
+\tensorbox{cbGreen}{8.42}{\yTwo}{0.52}{\hTwo}{\dTwo}{}
+\node[chLbl] at (8.42 + \dTwo/2, \yTwo + \hTwo/2 + \dTwo*0.82 + 0.15) {$32{+}32$};
+\node[opLbl, text=cbPurple!80!black, anchor=east] at (8.60, \yTwo - \hTwo/2 - 0.22) {\texttt{cat}$(\mathrm{up}_2, e_2)$};
+
+% Skip connection e2 -> Concat 2
+\draw[skipArr] (5.42, \yTwo) -- (7.86, \yTwo)
+  node[midway, above=2.5pt, opLbl, text=cbPurple!85!black] {Skip $e_2$ ($32{\times}14{\times}14$)};
+
+% Conv_dec2: 64 -> 32 + ReLU
+\draw[convArr] (9.22, \yTwo) -- (9.96, \yTwo);
+
+% dec2 (d2): (32, 14, 14)
+\tensorbox{cbBlue}{10.00}{\yTwo}{\wThirtyTwo}{\hTwo}{\dTwo}{}
+\node[chLbl, anchor=south west] at (10.38, \yTwo + \hTwo/2 + \dTwo*0.82 + 0.06) {$32$};
+\node[symLbl] at (10.30, \yTwo - \hTwo/2 - 0.22) {$d_2$\ (\texttt{dec2})};
+
+% ============================================================
+% 6. UPSAMPLE 1 (up1) & LEVEL 1 — DECODER 1 (28 x 28)
+% ============================================================
+% Up1 arrow: straight up from d2 into up1(d2)
+\draw[upArr] (10.30, \yTwo + \hTwo/2 + \dTwo*0.82 + 0.04) -- (10.30, \yOne - \hOne/2 - 0.05);
+\node[opLbl, text=cbGreen!75!black, right=2.5pt] at (10.34, 3.28) {\texttt{up1}: ConvT $2{\times}2$, $s{=}2$};
+
+% Concat 1: copied e1 (16) + up1(d2) (16) = 32 ch @ 28x28
+\copybox{cbPurple}{9.64}{\yOne}{\wSixteen}{\hOne}{\dOne}
+\tensorbox{cbGreen}{10.08}{\yOne}{\wSixteen}{\hOne}{\dOne}{}
+\node[chLbl] at (10.08 + \dOne/2, \yOne + \hOne/2 + \dOne*0.82 + 0.16) {$16{+}16$};
+\node[opLbl, text=cbPurple!80!black, anchor=east] at (10.18, \yOne - \hOne/2 - 0.24) {\texttt{cat}$(\mathrm{up}_1, e_1)$};
+
+% Skip connection e1 -> Concat 1
+\draw[skipArr] (3.80, \yOne) -- (9.60, \yOne)
+  node[midway, above=2.5pt, opLbl, text=cbPurple!85!black] {Skip connection $e_1$ ($16{\times}28{\times}28$)};
+
+% Conv_dec1a: 32 -> 16 + ReLU
+\draw[convArr] (10.90, \yOne) -- (11.64, \yOne);
+
+% dec1_1: (16, 28, 28)
+\tensorbox{cbBlue}{11.68}{\yOne}{\wSixteen}{\hOne}{\dOne}{}
+\node[chLbl] at (11.90 + \dOne/2, \yOne + \hOne/2 + \dOne*0.82 + 0.16) {$16$};
+\node[stageLbl] at (11.90, \yOne - \hOne/2 - 0.24) {dec1};
+
+% Conv_dec1b: 16 -> 1 (linear)
+\draw[convLinArr] (12.50, \yOne) -- (13.24, \yOne);
+
+% Residual d1: (1, 28, 28)
+\tensorbox{cbOrange}{13.28}{\yOne}{\wOne}{\hOne}{\dOne}{}
+\node[chLbl] at (13.40 + \dOne/2, \yOne + \hOne/2 + \dOne*0.82 + 0.16) {$1$};
+\node[symLbl, align=center] at (13.40, \yOne - \hOne/2 - 0.30) {$d_1$\\[-2pt]{\tiny Residual}};
+
+% ============================================================
+% 7. GLOBAL RESIDUAL ADDITION & OUTPUT x_hat
+% ============================================================
+% Elementwise sum node (+)
+\node[circle, draw=cbBlack!85, fill=white, line width=1.0pt, minimum size=6.2mm, inner sep=0pt, font=\normalsize\bfseries]
+  (add) at (14.52, \yOne) {$+$};
+
+% Arrow d1 -> (+)
+\draw[resArr] (13.90, \yOne) -- (add.west);
+
+% Global residual arc y -> (+)
+\draw[resArr, rounded corners=5pt]
+  (0.28, \yOne + \hOne/2 + \dOne*0.82 + 0.36) -- (0.28, \yRes)
+  -- node[midway, fill=white, inner sep=3pt, font=\scriptsize, text=cbBlack!88]
+     {Global residual connection ($\hat{x} = y + d_1$,\ $1{\times}28{\times}28$)}
+  (14.52, \yRes) -- (add.north);
+
+% Arrow (+) -> Output x_hat
+\draw[resArr] (add.east) -- (15.42, \yOne);
+
+% Output x_hat: (1, 28, 28)
+\tensorbox{cbSlate}{15.46}{\yOne}{\wOne}{\hOne}{\dOne}{}
+\imagegrid{15.46}{\yOne}{\wOne}{\hOne}{cbSlate}
+\node[chLbl] at (15.58 + \dOne/2, \yOne + \hOne/2 + \dOne*0.82 + 0.16) {$1$};
+\node[symLbl, align=center] at (15.58, \yOne - \hOne/2 - 0.30) {$\hat{x}$\\[-2pt]{\tiny Deblurred}};
+
+% ============================================================
+% 8. COMPACT PUBLICATION LEGEND (AUTO-SPACED, ZERO OVERLAP)
+% ============================================================
+\draw[cbSlate!28, line width=0.5pt, rounded corners=2.5pt, fill=white]
+  (-1.60, \yLegend - 0.36) rectangle (16.30, \yLegend + 0.36);
+
+% Chained relative positioning calibrated to sit symmetrically inside [-1.60, 16.30]
+\node[inner sep=0pt] (l1s) at (-1.34, \yLegend) {};
+\node[inner sep=0pt, right=4.0mm of l1s] (l1e) {};
+\draw[convArr] (l1s) -- (l1e);
+\node[right=1.1mm of l1e, font=\scriptsize, inner sep=0pt] (l1t) {Conv $3{\times}3$, $p{=}1$ + ReLU};
+
+\node[inner sep=0pt, right=2.4mm of l1t] (l2s) {};
+\node[inner sep=0pt, right=4.0mm of l2s] (l2e) {};
+\draw[convLinArr] (l2s) -- (l2e);
+\node[right=1.1mm of l2e, font=\scriptsize, inner sep=0pt] (l2t) {Conv $3{\times}3$, $p{=}1$ (linear)};
+
+\node[inner sep=0pt, right=2.4mm of l2t] (l3s) {};
+\node[inner sep=0pt, right=4.0mm of l3s] (l3e) {};
+\draw[poolArr] (l3s) -- (l3e);
+\node[right=1.1mm of l3e, font=\scriptsize, inner sep=0pt] (l3t) {MaxPool $2{\times}2$};
+
+\node[inner sep=0pt, right=2.4mm of l3t] (l4s) {};
+\node[inner sep=0pt, right=4.0mm of l4s] (l4e) {};
+\draw[upArr] (l4s) -- (l4e);
+\node[right=1.1mm of l4e, font=\scriptsize, inner sep=0pt] (l4t) {ConvT $2{\times}2$, $s{=}2$};
+
+\node[inner sep=0pt, right=2.4mm of l4t] (l5s) {};
+\node[inner sep=0pt, right=4.0mm of l5s] (l5e) {};
+\draw[skipArr] (l5s) -- (l5e);
+\node[right=1.1mm of l5e, font=\scriptsize, inner sep=0pt] (l5t) {Skip concat};
+
+\node[circle, draw=cbBlack!85, fill=white, line width=0.8pt, minimum size=3.4mm, inner sep=0pt, font=\tiny\bfseries, right=2.4mm of l5t] (l6i) {$+$};
+\node[right=1.1mm of l6i, font=\scriptsize, inner sep=0pt] (l6t) {Residual sum};
+
+\end{tikzpicture}
+\end{document}
